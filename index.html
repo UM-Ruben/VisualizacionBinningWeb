@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualización Extra: Optimización Binning</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+    <h1>Práctica 3: Arquitectura y Organización de Computadores</h1>
+    <h2>Ejercicio Extra: Visualización del Problema de Concurrencia en Binning</h2>
+</header>
+
+<div class="card">
+    <h3>1. El Problema: Condición de Carrera</h3>
+    <p>En el algoritmo de Binning, múltiples hilos intentan escribir en la misma celda de memoria (<code>++outputBins[iX][iY]</code>) simultáneamente</p>
+    <div class="concept-box">
+        <strong>Concepto del Boletín:</strong> Si dos hilos leen el valor '5' a la vez, ambos escriben '6'. El resultado debería ser '7', pero se pierde una actualización. Esto impide paralelizar el bucle original
+    </div>
+    
+    <div class="controls">
+        <button id="pauseRaceBtn" class="btn btn-primary">Pausar</button>
+        <button id="resetRaceBtn" class="btn btn-danger">Reiniciar</button>
+    </div>
+    
+    <div class="slider-container">
+        <label for="speedSlider">Velocidad:</label>
+        <input type="range" id="speedSlider" min="0.5" max="3" step="0.5" value="1">
+        <span class="slider-value" id="speedValue">1.0x</span>
+    </div>
+    
+    <div class="simulation-container">
+        <div class="canvas-wrapper">
+            <h4>Simulación de Colisiones</h4>
+            <canvas id="canvasRace" width="400" height="240"></canvas>
+            <div class="legend">
+                <span><span class="dot" style="background: #1976d2"></span>Hilo A</span>
+                <span><span class="dot" style="background: #f57c00"></span>Hilo B</span>
+                <span><span class="dot" style="background: #d32f2f"></span>Colisión</span>
+            </div>
+            <div class="stats-display" id="raceStats">
+                <span class="stat-item error">Colisiones: 0</span>
+                <span class="stat-item success">Escrituras OK: 0</span>
+                <span class="stat-item">Tasa de error: 0%</span>
+            </div>
+        </div>
+        <div class="description-panel">
+            <p>En esta simulación, verás parpadear en <strong style="color:#d32f2f">ROJO</strong> cuando dos partículas intentan entrar en la misma celda al mismo tiempo</p>
+            <p><strong>Interactividad:</strong></p>
+            <ul>
+                <li><strong>Hover</strong> sobre las celdas para ver estadísticas de escrituras</li>
+                <li><strong>Click</strong> en una columna para forzar que dos hilos escriban a la vez (colisión)</li>
+                <li>Usa el <strong>slider</strong> para ajustar la velocidad de generación</li>
+            </ul>
+            <p>En un procesador real, esto corrompe el resultado del cálculo</p>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>2. La Solución (Apartado 2.1): Suma Local</h3>
+    <p>Tal como se comentó en clase, descartamos el uso de <code>atomic</code> por ser lento. La solución óptima es la <strong>Privatización</strong></p>
+    <div class="concept-box">
+        <strong>Implementación:</strong> "Partir los puntos entre los hilos y que cada uno sume en su copia local". Luego se hace una suma global en una región <code>critical</code>
+    </div>
+    
+    <div class="controls">
+        <button id="pausePrivBtn" class="btn btn-primary">Pausar</button>
+        <button id="resetPrivBtn" class="btn btn-danger">Reiniciar</button>
+        <button id="mergeBtn" class="btn btn-success">Forzar Reducción</button>
+    </div>
+    
+    <div class="simulation-container">
+        <div class="canvas-wrapper">
+            <h4>Memoria Privada (Hilo 1)</h4>
+            <canvas id="canvasPriv1" width="180" height="180"></canvas>
+            <p style="font-size: 0.8rem; color: #666;">Click en celda para simular escritura local</p>
+        </div>
+        <div class="canvas-wrapper">
+            <h4>Memoria Privada (Hilo 2)</h4>
+            <canvas id="canvasPriv2" width="180" height="180"></canvas>
+            <p style="font-size: 0.8rem; color: #666;">Click en celda para simular escritura local</p>
+        </div>
+        <div class="canvas-wrapper global-result">
+            <h4>Memoria Global (Suma Final)</h4>
+            <canvas id="canvasGlobal" width="180" height="180"></canvas>
+            <p style="font-size: 0.8rem; color: #388e3c;">Click para ejecutar sección critical</p>
+        </div>
+    </div>
+    
+    <div class="concept-box" style="background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%); border-left-color: #388e3c;">
+        <strong>Observa:</strong> Cada hilo acumula conteos en su propia matriz local (sin conflictos entre hilos). Cuando se pulsa "Forzar Reducción" o se alcanza un umbral, los valores locales se suman a la matriz global dentro de una sección <code>critical</code>, garantizando que no haya pérdida de datos
+    </div>
+</div>
+
+<div class="card">
+    <h3>3. La Solución (Apartado 2.2): Vectorización</h3>
+    <p>El compilador no vectoriza la escritura aleatoria. La solución es dividir el bucle en dos</p>
+    <div class="concept-box">
+        <strong>Implementación:</strong>
+        <ol>
+            <li><strong>Bucle de Cálculo (Vectorizado):</strong> Calcula índices y guarda en arrays temporales</li>
+            <li><strong>Bucle de Escritura (Escalar):</strong> Lee los temporales y actualiza la memoria</li>
+        </ol>
+    </div>
+    
+    <div class="diagram-container" id="loopSplittingDiagram">
+        <!-- Diagrama animado se inserta aquí via JavaScript -->
+    </div>
+    
+    <div class="concept-box" style="background: linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%); border-left-color: #f57c00;">
+        <strong>Ventaja:</strong> El primer bucle puede procesar 8 partículas en paralelo (SIMD), mientras que la escritura se hace de forma secuencial pero desde datos ya calculados en un buffer temporal
+    </div>
+</div>
+
+<script src="script.js"></script>
+
+</body>
+</html>
